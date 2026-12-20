@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>セカイの迷い人 - Beta</title>
+  <style>
+    :root {
+      --bg-void: #05060a;
+      --bg-panel: rgba(11, 14, 26, 0.88);
+      --sand-base: #3b2e21;
+      --sand-light: #574432;
+      --hp-green: #22c55e;
+      --purify-red: #dc2626;
+      --accent: #7dd3fc;
+      --gold: #fbbf24;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body, #app {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; touch-action: none;
+      background: var(--bg-void); color: var(--text);
+      font-family: "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+    }
+    .screen { display: none; width: 100%; height: 100%; position: relative; }
+    .screen.active { display: flex; flex-direction: column; }
+
+    /* タイトル画面 */
+    #title-screen {
+      align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #1c2548 0%, #05060a 74%);
+    }
+    .title-box {
+      text-align: center; padding: 26px 34px; max-width: 92vw;
+      border-radius: 18px; border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(8, 10, 20, 0.86); box-shadow: 0 20px 60px rgba(0,0,0,0.65);
+    }
+    .title-box h1 { margin: 6px 0 8px; font-size: clamp(26px, 5vw, 44px); letter-spacing: 0.08em; }
+    .title-sub { margin: 0; color: var(--accent); font-size: 12px; letter-spacing: 0.12em; }
+    .title-desc { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+    /* キャラ選択画面 */
+    #select-screen {
+      padding: 10px 14px; gap: 8px;
+      background: linear-gradient(180deg, #090c1a 0%, #1d1610 100%);
+    }
+    .select-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .select-top h2 { margin: 0; font-size: 16px; }
+    .pair-pill {
+      padding: 5px 12px; border-radius: 999px; font-size: 12px;
+      background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.18);
+    }
+    .char-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px;
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    }
+    .char-card {
+      background: rgba(14, 18, 34, 0.92); border: 1.5px solid rgba(255,255,255,0.14);
+      border-radius: 10px; padding: 7px; color: var(--text); text-align: left;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 3px;
+    }
+    .char-card.sel { border-color: var(--hp-green); box-shadow: 0 0 12px rgba(34,197,94,0.35); }
+    .char-card .name { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 5px; }
+    .char-card .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .char-card .st { font-size: 10px; color: #cbd5e1; line-height: 1.25; }
+    .char-card .tr { font-size: 9px; color: #fde68a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .synergy-bar {
+      font-size: 11px; color: #fde68a; padding: 6px 10px; border-radius: 8px;
+      background: rgba(0,0,0,0.45); border: 1px solid rgba(253,230,138,0.22);
+    }
+
+    /* ゲーム画面 */
+    #game-canvas { width: 100%; height: 100%; display: block; }
+    .hud-top {
+      position: absolute; top: 8px; left: 8px; right: 8px; z-index: 6;
+      display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; gap: 8px;
+    }
+    .hud-left { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      background: rgba(7, 9, 18, 0.82); border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600;
+    }
+    .boss-box {
+      width: min(300px, 40vw); background: rgba(35, 8, 16, 0.88);
+      border: 1px solid rgba(248, 113, 113, 0.65); border-radius: 8px; padding: 4px 8px; font-size: 11px;
+    }
+    .boss-box .row { display: flex; justify-content: space-between; margin-bottom: 2px; }
+    .icon-btn {
+      pointer-events: auto; width: 42px; height: 42px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.3); background: rgba(12,16,30,0.88);
+      color: #fff; font-weight: 700; font-size: 14px;
+    }
+
+    /* 緑エリア：体力表示（押下で強化一覧） */
+    .hp-panel {
+      position: absolute; top: 54px; left: 8px; width: min(255px, 44vw); z-index: 6;
+      background: rgba(10, 36, 22, 0.86); border: 1.5px solid var(--hp-green);
+      border-radius: 10px; padding: 6px 8px; font-size: 11px;
+    }
+    .hp-line { display: flex; align-items: center; gap: 5px; margin: 2px 0; }
+    .hp-line .lbl { min-width: 48px; font-weight: 700; font-size: 10px; }
+    .bar { flex: 1; height: 9px; background: rgba(0,0,0,0.55); border-radius: 999px; overflow: hidden; }
+    .bar > i { display: block; height: 100%; width: 100%; background: var(--hp-green); }
+    .bar.boss > i { background: #ef4444; }
+    .hp-line .st { min-width: 46px; text-align: right; font-size: 10px; color: #fde047; }
+    .rescue-hint { font-size: 10px; color: #7dd3fc; margin-top: 2px; }
+
+    /* 黒エリア：左スティック */
+    .joy-zone {
+      position: absolute; left: 16px; bottom: 16px; width: 136px; height: 136px; z-index: 6;
+      border-radius: 50%; background: rgba(0,0,0,0.62); border: 1px solid rgba(255,255,255,0.2);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .joy-knob {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffffff, #94a3b8);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    }
+
+    /* 赤エリア：浄化ボタン＋雪変身 */
+    .act-zone {
+      position: absolute; right: 18px; bottom: 18px; z-index: 6;
+      display: flex; align-items: flex-end; gap: 10px;
+    }
+    .purify-btn {
+      width: 102px; height: 102px; border-radius: 50%;
+      border: 2px solid #fca5a5; background: var(--purify-red);
+      color: #fff; font-weight: 800; font-size: 17px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 8px 24px rgba(220,38,38,0.45);
+    }
+    .purify-btn.cd { opacity: 0.35; filter: grayscale(0.35); }
+    .purify-btn small { font-size: 10px; font-weight: 500; margin-top: 2px; }
+    .yuki-btn {
+      padding: 10px 13px; border-radius: 999px;
+      border: 1px solid #bae6fd; background: rgba(3, 105, 161, 0.9);
+      color: #fff; font-weight: 700; font-size: 12px;
+    }
+    .yuki-btn.cd { opacity: 0.45; }
+
+    /* モーダル */
+    .modal {
+      position: fixed; inset: 0; z-index: 30;
+      background: rgba(0,0,0,0.76); display: flex; align-items: center; justify-content: center; padding: 14px;
+    }
+    .hidden { display: none !important; }
+    .modal-card {
+      width: min(580px, 95vw); max-height: 86vh; overflow-y: auto;
+      background: var(--bg-panel); border: 1px solid rgba(255,255,255,0.24);
+      border-radius: 14px; padding: 16px;
+    }
+    .modal-card h3 { margin: 0 0 8px; font-size: 16px; }
+    .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .choice {
+      background: #171f3b; border: 1.5px solid rgba(255,255,255,0.2);
+      border-radius: 10px; padding: 10px; color: #fff; text-align: left; font-size: 12px;
+    }
+    .choice.rare { border-color: #60a5fa; }
+    .choice.super_rare { border-color: #c084fc; }
+    .choice.legendary { border-color: var(--gold); }
+    .rarity-tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,0.12); margin-bottom: 4px; }
+    .btn { padding: 9px 15px; border-radius: 9px; border: none; font-weight: 700; font-size: 13px; }
+    .btn-p { background: var(--accent); color: #04101c; }
+    .btn-p:disabled { opacity: 0.4; }
+    .btn-s { background: #334155; color: #fff; }
+    .row-gap { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: flex-end; }
+    .note { font-size: 11px; color: var(--muted); line-height: 1.5; }
+    .list-item { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 12px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <!-- 1. タイトル画面 -->
+  <section id="title-screen" class="screen active">
+    <div class="title-box">
+      <p class="title-sub">SEKAI WANDERER — BETA</p>
+      <h1>セカイの迷い人</h1>
+      <p class="title-desc">
+        迷いのセカイで想いのカケラを集め、歌で黒いモヤを浄化する2Dアクション（全50層）<br/>
+        スマホ横画面・PCキーボード対応
+      </p>
+      <button id="btn-go-select" class="btn btn-p">キャラクター選択へ</button>
+    </div>
+  </section>
+
+  <!-- 2. キャラクター選択（10人・45組） -->
+  <section id="select-screen" class="screen">
+    <div class="select-top">
+      <h2>ペア選択（10人 / 全45組）</h2>
+      <span id="pair-badge" class="pair-pill">選択中: 未選択 (0/2)</span>
+      <div style="display:flex;gap:6px;">
+        <button id="btn-back-title" class="btn btn-s">戻る</button>
+        <button id="btn-start-run" class="btn btn-p" disabled>出撃（50層）</button>
+      </div>
+    </div>
+    <div id="char-grid" class="char-grid"></div>
+    <div id="synergy-bar" class="synergy-bar">2人を選択してください。ソロ時は2人目がAI仲間として同行・蘇生します。</div>
+  </section>
+
+  <!-- 3. ゲーム画面 -->
+  <section id="game-screen" class="screen">
+    <canvas id="game-canvas"></canvas>
+
+    <div class="hud-top">
+      <div class="hud-left">
+        <span id="hud-floor" class="pill">1層 / 50</span>
+        <span id="hud-frag" class="pill">カケラ: 0</span>
+        <span id="hud-scale" class="pill">倍率: x1.0</span>
+      </div>
+      <div id="boss-box" class="boss-box hidden">
+        <div class="row"><strong id="boss-name">BOSS</strong><span id="boss-hp-txt">0/0</span></div>
+        <div class="bar boss"><i id="boss-bar"></i></div>
+      </div>
+      <button id="btn-pause" class="icon-btn">II</button>
+    </div>
+
+    <div id="hp-panel" class="hp-panel" title="タップで取得強化一覧">
+      <div class="hp-line"><span id="p1-lbl" class="lbl">P1</span><div class="bar"><i id="p1-bar"></i></div><span id="p1-st" class="st"></span></div>
+      <div class="hp-line"><span id="p2-lbl" class="lbl">AI</span><div class="bar"><i id="p2-bar"></i></div><span id="p2-st" class="st"></span></div>
+      <div id="rescue-hint" class="rescue-hint hidden">救助中...</div>
+    </div>
+
+    <div id="joy-zone" class="joy-zone"><div id="joy-knob" class="joy-knob"></div></div>
+
+    <div class="act-zone">
+      <button id="btn-yuki" class="yuki-btn hidden">雪変身</button>
+      <button id="btn-purify" class="purify-btn">浄化<small id="purify-ct">READY</small></button>
+    </div>
+
+    <!-- 強化3択 -->
+    <div id="upgrade-modal" class="modal hidden">
+      <div class="modal-card">
+        <h3 id="upgrade-title">強化を選択（3択）</h3>
+        <div id="upgrade-choices" class="choices"></div>
+      </div>
+    </div>
+
+    <!-- 取得強化一覧 -->
+    <div id="list-modal" class="modal hidden">
+      <div class="modal-card">
+        <h3>取得強化一覧・現在ステータス</h3>
+        <div id="list-body"></div>
+        <div class="row-gap"><button id="btn-close-list" class="btn btn-p">閉じる</button></div>
+      </div>
+    </div>
+
+    <!-- ポーズ -->
+    <div id="pause-modal" class="modal hidden">
+      <div class="modal-card">
+        <h3>ポーズ</h3>
+        <p class="note">
+          操作：左スティック / WASD・矢印で移動、赤ボタン / Spaceで浄化、ESC / IIでポーズ。<br/>
+          ※特殊スキル10種・4人協力ギミック／分身補完は拡張予定（ベータ版では未実装）。
+        </p>
+        <div class="row-gap">
+          <button id="btn-resume" class="btn btn-p">再開</button>
+          <button id="btn-pause-select" class="btn btn-s">キャラ選択へ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- クリア / 敗北 -->
+    <div id="result-modal" class="modal hidden">
+      <div class="modal-card">
+        <h3 id="res-title">結果</h3>
+        <p id="res-body" class="note"></p>
+        <div class="row-gap">
+          <button id="btn-retry" class="btn btn-p">もう一度</button>
+          <button id="btn-res-select" class="btn btn-s">キャラ選択へ</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  // ===== 設定ファイル分離相当（未確定値・仮置き倍率・拡張フラグ） =====
+  const CONFIG = {
+    maxFloors: 50,
+    worldRadius: 920,
+    tilePx: 48,
+    purifyCooldownSec: 1.0,
+    purifyBaseSec: 0.55,
+    rescueDurationSec: 3.0,
+    reviveHpRatio: 0.5,
+    downHpMax: 5,
+    downInvulnSec: 1.5,
+    downHitIntervalSec: 2.4,
+    postRescueInvulnSec: 1.0,
+    interruptRescueOnHit: true,
+    mafuyuYuki: {
+      stats: { hp: 3, move: 3, range: 0, purify: 0, speed: 0 },
+      durationSec: 20.0,
+      cooldownSec: 60.0,
+      betaMinPurifyFallback: 1.0
+    },
+    floorScaling: {
+      normal: [1.0, 1.2, 1.4, 1.6, 1.8],
+      boss:   [1.0, 1.25, 1.5, 1.75, 2.0]
+    },
+    telegraphSec: {
+      rejection: 1.45,
+      suffering: 1.35,
+      boss: 1.65
+    },
+    rewardRates: {
+      normal:  { common: 0.72, rare: 0.22, super_rare: 0.05, legendary: 0.01 },
+      midboss: { common: 0.0,  rare: 0.65, super_rare: 0.27, legendary: 0.08 },
+      boss:    { common: 0.0,  rare: 0.0,  super_rare: 0.68, legendary: 0.32 }
+    },
+    extensions: {
+      specialSkillsImplemented: false,
+      fourPlayerGimmickImplemented: false
+    }
+  };
+
+  // ===== 10キャラクター（プロット準拠の基礎ステータス） =====
+  const CHARACTERS = [
+    { id: "ichika",  name: "一歌",   color: "#3b82f6", stats: { hp: 7, move: 5, range: 7, purify: 7, speed: 3 }, trait: "ヒーロー（拡張枠）" },
+    { id: "saki",    name: "咲希",   color: "#facc15", stats: { hp: 7, move: 7, range: 1, purify: 3, speed: 7 }, trait: "ステラ：全員 範囲/浄化/速度+3" },
+    { id: "minori",  name: "みのり", color: "#fb923c", stats: { hp: 9, move: 1, range: 1, purify: 1, speed: 1 }, trait: "DREAM PLACE：HP差2ごとに全員 移動/浄化+1" },
+    { id: "shizuku", name: "雫",     color: "#67e8f9", stats: { hp: 7, move: 3, range: 7, purify: 9, speed: 1 }, trait: "ついてきて（拡張枠）" },
+    { id: "haruka",  name: "遥",     color: "#38bdf8", stats: { hp: 5, move: 5, range: 5, purify: 5, speed: 5 }, trait: "ストイック（拡張枠）" },
+    { id: "airi",    name: "愛莉",   color: "#f472b6", stats: { hp: 9, move: 5, range: 1, purify: 9, speed: 5 }, trait: "ハートを胸に（拡張枠）" },
+    { id: "kohane",  name: "こはね", color: "#fde047", stats: { hp: 4, move: 4, range: 6, purify: 8, speed: 2 }, trait: "相棒（杏と組むと突出強化）" },
+    { id: "an",      name: "杏",     color: "#f43f5e", stats: { hp: 6, move: 2, range: 4, purify: 4, speed: 8 }, trait: "相棒（こはねと組むと突出強化）" },
+    { id: "mafuyu",  name: "まふゆ", color: "#818cf8", stats: { hp: 5, move: 5, range: 1, purify: 1, speed: 0 }, trait: "本当の私：雪へ任意変身" },
+    { id: "kanade",  name: "奏",     color: "#e2e8f0", stats: { hp: 2, move: 1, range: 9, purify: 9, speed: 7 }, trait: "音楽に愛された少女（拡張枠）" }
+  ];
+
+  // ===== 敵5種＋中ボス／ボス =====
+  const ENEMY_DEFS = {
+    anxiety:    { key: "anxiety",    name: "不安",       hp: 16,  move: 6,   atk: 2, interval: 1.5, aggro: 5,  kind: "contact", r: 17, color: "#1e1b4b" },
+    rejection:  { key: "rejection",  name: "拒絶",       hp: 10,  move: 2,   atk: 2, interval: 4.0, aggro: 8,  kind: "ranged",  aoe: 1.5,  r: 17, color: "#31102f" },
+    suffering:  { key: "suffering",  name: "苦しみ",     hp: 10,  move: 4,   atk: 1, interval: 5.0, aggro: 6,  kind: "ranged",  aoe: 0.75, r: 15, color: "#1f2937" },
+    impatience: { key: "impatience", name: "焦り",       hp: 12,  move: 8,   atk: 3, interval: 1.0, aggro: 3,  kind: "contact", r: 15, color: "#450a0a" },
+    chain:      { key: "chain",      name: "不安の連鎖", hp: 8,   move: 6,   atk: 2, interval: 2.0, aggro: 7,  kind: "chain",   r: 14, color: "#0f172a" },
+    midboss:    { key: "midboss",    name: "迷いの中ボス", hp: 110, move: 4,   atk: 3, interval: 3.5, aggro: 15, kind: "boss",    aoe: 2.3,  r: 34, color: "#581c87" },
+    boss:       { key: "boss",       name: "深淵のボス",   hp: 220, move: 4.5, atk: 4, interval: 3.0, aggro: 18, kind: "boss",    aoe: 3.1,  r: 44, color: "#7f1d1d" }
+  };
+
+  // ===== 強化プール（4レアリティ・重複抽選抑止＋特殊スキル枠対応） =====
+  const UPGRADES = [
+    // Common
+    { id: "c_pur", rarity: "common",     label: "澄んだ共鳴",       desc: "浄化 +2", stat: "purify", val: 2 },
+    { id: "c_rng", rarity: "common",     label: "広がる歌声",       desc: "範囲 +1.5", stat: "range", val: 1.5 },
+    { id: "c_spd", rarity: "common",     label: "息継ぎの型",       desc: "歌唱速度 +1.5", stat: "speed", val: 1.5 },
+    { id: "c_mov", rarity: "common",     label: "砂地の歩幅",       desc: "移動 +1.5", stat: "move", val: 1.5 },
+    { id: "c_hp",  rarity: "common",     label: "想いの灯火",       desc: "最大HP +2（全回復）", stat: "hp", val: 2 },
+    { id: "c_heal",rarity: "common",     label: "小さな慰め",       desc: "現在HP +3（最大HP超過不可）", kind: "heal", val: 3 },
+    // Rare
+    { id: "r_pur", rarity: "rare",       label: "祈りの残響",       desc: "浄化 +4 / 範囲 +1", stat: "purify", val: 4, extra: { range: 1 } },
+    { id: "r_hp",  rarity: "rare",       label: "静寂の防壁",       desc: "最大HP +4 / 移動 +1", stat: "hp", val: 4, extra: { move: 1 } },
+    { id: "r_cd",  rarity: "rare",       label: "余韻の短縮",       desc: "浄化CT -0.15s / 速度 +2", kind: "cd_reduce", val: 0.15, extra: { speed: 2 } },
+    { id: "r_rng", rarity: "rare",       label: "届くメロディ",     desc: "範囲 +3 / 浄化 +1.5", stat: "range", val: 3, extra: { purify: 1.5 } },
+    // Super Rare
+    { id: "sr_duo",rarity: "super_rare", label: "重なるハーモニー",   desc: "浄化 +6 / 範囲 +2.5 / 速度 +2", stat: "purify", val: 6, extra: { range: 2.5, speed: 2 } },
+    { id: "sr_echo",rarity:"super_rare", label: "二重唱の残響",     desc: "浄化時 周囲へ追加衝撃波（重複不可）", kind: "skill_echo", unique: true },
+    { id: "sr_aegis",rarity:"super_rare",label: "守りの結界",       desc: "被弾後 無敵時間延長＆HP+3（重複不可）", kind: "skill_aegis", unique: true },
+    // Legendary
+    { id: "l_dawn",rarity: "legendary",  label: "夜明けのセカイ",   desc: "全主要能力 +4 / 最大HP +5", stat: "purify", val: 4, extra: { range: 4, speed: 4, move: 4, hp: 5 } },
+    { id: "l_nova",rarity: "legendary",  label: "セカイの終止符",   desc: "浄化範囲 +4.5 / 浄化 +8 / CT -0.25s（重複不可）", kind: "skill_nova", unique: true }
+  ];
+
+  // ===== 画面・選択UI =====
+  const screens = {
+    title: document.getElementById("title-screen"),
+    select: document.getElementById("select-screen"),
+    game: document.getElementById("game-screen")
+  };
+  const showScreen = (k) => {
+    Object.values(screens).forEach(s => s.classList.remove("active"));
+    screens[k].classList.add("active");
+  };
+
+  const selected = [];
+  const gridEl = document.getElementById("char-grid");
+  const pairBadge = document.getElementById("pair-badge");
+  const startBtn = document.getElementById("btn-start-run");
+  const synergyBar = document.getElementById("synergy-bar");
+
+  function renderGrid() {
+    gridEl.innerHTML = "";
+    CHARACTERS.forEach(c => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "char-card" + (selected.some(x => x.id === c.id) ? " sel" : "");
+      const s = c.stats;
+      btn.innerHTML = `
+        <div class="name"><span class="dot" style="background:${c.color}"></span>${c.name}</div>
+        <div class="st">HP:${s.hp} 移:${s.move} 範:${s.range} 浄:${s.purify} 速:${s.speed}</div>
+        <div class="tr">${c.trait}</div>
+      `;
+      btn.onclick = () => {
+        const idx = selected.findIndex(x => x.id === c.id);
+        if (idx >= 0) selected.splice(idx, 1);
+        else if (selected.length < 2) selected.push(c);
+        else { selected.shift(); selected.push(c); }
+        updateSelectUI();
+        renderGrid();
+      };
+      gridEl.appendChild(btn);
+    });
+  }
+
+  function updateSelectUI() {
+    if (selected.length === 0) {
+      pairBadge.textContent = "選択中: 未選択 (0/2)";
+      startBtn.disabled = true;
+      synergyBar.textContent = "2人を選択してください（45組すべて選択可能）。ソロ時は2人目がAI仲間になります。";
+    } else if (selected.length === 1) {
+      pairBadge.textContent = `選択中: ${selected[0].name} (1/2)`;
+      startBtn.disabled = true;
+    } else {
+      pairBadge.textContent = `選択中: ${selected[0].name} + ${selected[1].name} (2/2)`;
+      startBtn.disabled = false;
+      const ids = new Set([selected[0].id, selected[1].id]);
+      synergyBar.textContent = (ids.has("kohane") && ids.has("an"))
+        ? "★ こはね×杏の特別ペア特性（相棒）が発動します！"
+        : "ペア確定。1〜4層通常 → 5層中ボス → 6〜9層通常 → 10層ボスを5周（全50層）します。";
+    }
+  }
+
+  // ===== 窓（背景装飾）生成 =====
+  const windowsBg = Array.from({ length: 42 }, (_, i) => ({
+    x: ((i * 197) % 1800) - 900,
+    y: ((i * 131) % 1200) - 600,
+    w: 28 + (i % 4) * 14,
+    h: 42 + (i % 3) * 18,
+    alpha: 0.12 + (i % 5) * 0.05
+  }));
+
+  // ===== ゲーム状態 =====
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+  const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
+  window.addEventListener("resize", resize);
+  resize();
+
+  let state = "idle"; // idle | playing | paused | upgrade | victory | defeat
+  let floor = 1;
+  let fragments = 0;
+  let members = [];
+  let enemies = [];
+  let telegraphs = [];
+  let particles = [];
+  let upgradesTaken = [];
+  let ownedSkillIds = new Set();
+  let purifyCdBonus = 0;
+  let chainTimer = 0;
+  let lastTs = 0;
+  let moveVec = { x: 0, y: 0 };
+  const keys = new Set();
+
+  function getFloorMeta(f) {
+    const block = Math.min(4, Math.floor((f - 1) / 10));
+    const mod = f % 10;
+    const type = mod === 0 ? "boss" : (mod === 5 ? "midboss" : "normal");
+    const mult = (type === "normal") ? CONFIG.floorScaling.normal[block] : CONFIG.floorScaling.boss[block];
+    const tier = (type === "boss") ? "boss" : (type === "midboss" ? "midboss" : "normal");
+    const frag = (type === "boss") ? 8 : (type === "midboss" ? 4 : 1);
+    return { floor: f, type, tier, mult, frag };
+  }
+
+  function startRun(pair) {
+    floor = 1;
+    fragments = 0;
+    upgradesTaken = [];
+    ownedSkillIds = new Set();
+    purifyCdBonus = 0;
+    telegraphs = [];
+    particles = [];
+    const isBuddy = pair.some(x => x.id === "kohane") && pair.some(x => x.id === "an");
+
+    members = pair.map((def, idx) => ({
+      def,
+      isPlayer: idx === 0,
+      x: idx === 0 ? 0 : 60,
+      y: idx === 0 ? 0 : 22,
+      hp: def.stats.hp,
+      maxHp: def.stats.hp,
+      bonus: { move: 0, range: 0, purify: 0, speed: 0 },
+      down: false,
+      downHp: CONFIG.downHpMax,
+      downInvuln: 0,
+      downHitTimer: CONFIG.downHitIntervalSec,
+      invuln: 0,
+      rescueProgress: 0,
+      purifyCd: 0,
+      singTimer: 0,
+      yukiActive: false,
+      yukiTimer: 0,
+      yukiCd: 0,
+      isBuddy
+    }));
+
+    setupFloor(1);
+    state = "playing";
+    hideAllModals();
+  }
+
+  function setupFloor(f) {
+    floor = f;
+    enemies = [];
+    telegraphs = [];
+    chainTimer = 0;
+    const meta = getFloorMeta(f);
+    members[0].x = 0; members[0].y = 0;
+    members[1].x = 56; members[1].y = 20;
+
+    if (meta.type === "boss" || meta.type === "midboss") {
+      const def = ENEMY_DEFS[meta.type];
+      enemies.push(makeEnemy(def, 0, -230, meta.mult));
+    } else {
+      const order = ["anxiety", "rejection", "suffering", "impatience", "chain"];
+      const count = 6 + Math.min(8, Math.floor(f / 5));
+      for (let i = 0; i < count; i++) {
+        const def = ENEMY_DEFS[order[(i + f) % order.length]];
+        const ang = (Math.PI * 2 * i) / count;
+        const dist = 210 + (i % 3) * 60;
+        enemies.push(makeEnemy(def, Math.cos(ang) * dist, Math.sin(ang) * dist, meta.mult));
+      }
+    }
+    document.getElementById("hud-floor").textContent =
+      `${f}層${meta.type === "boss" ? "(ボス)" : meta.type === "midboss" ? "(中ボス)" : ""} / 50`;
+    document.getElementById("hud-scale").textContent = `倍率: x${meta.mult.toFixed(2)}`;
+  }
+
+  function makeEnemy(def, x, y, mult) {
+    return {
+      def, x, y,
+      hp: def.hp * mult, maxHp: def.hp * mult,
+      atk: def.atk * mult,
+      atkTimer: def.interval * 0.65,
+      alpha: 1, dying: false, dieTimer: 0
+    };
+  }
+
+  function effectiveStats(m) {
+    const s = {
+      hp: m.maxHp,
+      move: m.def.stats.move + m.bonus.move,
+      range: m.def.stats.range + m.bonus.range,
+      purify: m.def.stats.purify + m.bonus.purify,
+      speed: m.def.stats.speed + m.bonus.speed
+    };
+    // 咲希「ステラ」常時発動
+    if (members.some(x => x.def.id === "saki" && !x.down)) {
+      s.range += 3; s.purify += 3; s.speed += 3;
+    }
+    // みのり「DREAM PLACE」最大HPと現在HPの差2ごとに全員 移動・浄化+1
+    const minori = members.find(x => x.def.id === "minori");
+    if (minori) {
+      const bonus = Math.floor(Math.max(0, minori.maxHp - minori.hp) / 2);
+      s.move += bonus; s.purify += bonus;
+    }
+    // こはね・杏のペア特性（相棒）
+    if (m.isBuddy) {
+      s.purify += 4; s.speed += 3; s.range += 2;
+    }
+    // まふゆ「本当の私」雪変身中
+    if (m.def.id === "mafuyu" && m.yukiActive) {
+      const y = CONFIG.mafuyuYuki;
+      return {
+        hp: y.stats.hp,
+        move: y.stats.move,
+        range: y.stats.range,
+        purify: Math.max(y.stats.purify, y.betaMinPurifyFallback),
+        speed: y.stats.speed
+      };
+    }
+    return s;
+  }
+
+  function triggerPurify(idx) {
+    const m = members[idx];
+    if (!m || m.down || m.purifyCd > 0 || state !== "playing") return;
+    const s = effectiveStats(m);
+    const hasNova = ownedSkillIds.has("l_nova");
+    const hasEcho = ownedSkillIds.has("sr_echo");
+    m.purifyCd = Math.max(0.25, CONFIG.purifyCooldownSec - purifyCdBonus);
+    m.singTimer = Math.max(0.22, CONFIG.purifyBaseSec / (1 + s.speed * 0.08));
+
+    const radPx = (2.1 + s.range * 0.45 + (hasNova ? 4.5 : 0)) * CONFIG.tilePx;
+    const dmg = Math.max(1, s.purify * 1.45 + (hasNova ? 8 : 0));
+    for (const e of enemies) {
+      if (e.dying) continue;
+      const dist = Math.hypot(e.x - m.x, e.y - m.y);
+      if (dist <= radPx) {
+        e.hp -= dmg;
+        spawnParticles(e.x, e.y, "#fde68a", 6);
+        if (e.hp <= 0) { e.dying = true; e.dieTimer = 0.45; }
+      } else if (hasEcho && dist <= radPx * 1.35) {
+        e.hp -= dmg * 0.45;
+        spawnParticles(e.x, e.y, "#c084fc", 4);
+        if (e.hp <= 0) { e.dying = true; e.dieTimer = 0.45; }
+      }
+    }
+    spawnParticles(m.x, m.y, hasNova ? "#fbbf24" : "#7dd3fc", hasNova ? 18 : 10);
+  }
+
+  function spawnParticles(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 35 + Math.random() * 85;
+      particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45, max: 0.45, color });
+    }
+  }
+
+  function damageMember(m, dmg, interruptedRescuer = false) {
+    if (m.down) {
+      if (m.downInvuln <= 0) {
+        m.downHp = Math.max(0, m.downHp - 1);
+        m.downInvuln = 0.9;
+      }
+      return;
+    }
+    if (m.invuln > 0) return;
+    m.hp = Math.max(0, m.hp - dmg);
+    m.invuln = ownedSkillIds.has("skill_aegis") || ownedSkillIds.has("sr_aegis") ? 1.05 : 0.45;
+    spawnParticles(m.x, m.y, "#f87171", 6);
+    if (interruptedRescuer && CONFIG.interruptRescueOnHit) {
+      members.forEach(x => { x.rescueProgress = 0; });
+    }
+    if (m.hp <= 0) {
+      m.down = true;
+      m.downHp = CONFIG.downHpMax;
+      m.downInvuln = CONFIG.downInvulnSec;
+      m.downHitTimer = CONFIG.downHitIntervalSec;
+      m.rescueProgress = 0;
+    }
+  }
+
+  function rollChoices(tier) {
+    const rates = CONFIG.rewardRates[tier] || CONFIG.rewardRates.normal;
+    const rarityOrder = ["legendary", "super_rare", "rare", "common"];
+    const pickRarity = () => {
+      const r = Math.random(); let acc = 0;
+      for (const [k, p] of Object.entries(rates)) { acc += p; if (r <= acc) return k; }
+      return "common";
+    };
+    const usedIds = new Set();
+    const picks = [];
+
+    for (let slot = 0; slot < 3; slot++) {
+      let chosen = null;
+      const startRar = pickRarity();
+      const startIdx = Math.max(0, rarityOrder.indexOf(startRar));
+      const candidateRarities = [
+        ...rarityOrder.slice(startIdx),
+        ...rarityOrder.slice(0, startIdx).reverse()
+      ];
+
+      for (const rar of candidateRarities) {
+        const pool = UPGRADES.filter(u =>
+          u.rarity === rar &&
+          !usedIds.has(u.id) &&
+          !(u.unique && ownedSkillIds.has(u.id))
+        );
+        if (pool.length > 0) {
+          // 同じ強化を連続で引きにくくする軽い重み付け
+          const weighted = pool.map(u => {
+            const count = upgradesTaken.filter(x => x.id === u.id).length;
+            return { u, w: Math.max(0.15, 1 / (1 + count * 0.85)) };
+          });
+          const totalW = weighted.reduce((sum, x) => sum + x.w, 0);
+          let roll = Math.random() * totalW;
+          for (const item of weighted) {
+            roll -= item.w;
+            if (roll <= 0) { chosen = item.u; break; }
+          }
+          if (!chosen) chosen = weighted[weighted.length - 1].u;
+          break;
+        }
+      }
+
+      if (!chosen) {
+        const fallback = UPGRADES.filter(u => !u.unique);
+        chosen = fallback[Math.floor(Math.random() * fallback.length)] || UPGRADES[0];
+      }
+      usedIds.add(chosen.id);
+      picks.push(chosen);
+    }
+    return picks;
+  }
+
+  function openUpgradeModal(tier) {
+    state = "upgrade";
+    const modal = document.getElementById("upgrade-modal");
+    const wrap = document.getElementById("upgrade-choices");
+    document.getElementById("upgrade-title").textContent = `強化を選択（${tier}・3択）`;
+    wrap.innerHTML = "";
+    rollChoices(tier).forEach(u => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `choice ${u.rarity}`;
+      btn.innerHTML = `<span class="rarity-tag">${u.rarity}</span><div><strong>${u.label}</strong></div><div class="note">${u.desc}</div>`;
+      btn.onclick = () => {
+        upgradesTaken.push(u);
+        if (u.unique) ownedSkillIds.add(u.id);
+        if (u.kind === "cd_reduce") purifyCdBonus += u.val;
+        members.forEach(m => {
+          if (u.kind === "heal") {
+            if (!m.down) m.hp = Math.min(m.maxHp, m.hp + u.val);
+          } else if (u.stat === "hp") {
+            m.maxHp += u.val; m.hp = m.maxHp;
+          } else if (u.stat && m.bonus[u.stat] !== undefined) {
+            m.bonus[u.stat] += u.val;
+          }
+          if (u.extra) {
+            for (const [k, v] of Object.entries(u.extra)) {
+              if (k === "hp") { m.maxHp += v; m.hp = m.maxHp; }
+              else if (m.bonus[k] !== undefined) m.bonus[k] += v;
+            }
+          }
+          if (u.kind === "skill_aegis" && !m.down) {
+            m.hp = Math.min(m.maxHp, m.hp + 3);
+          }
+        });
+        modal.classList.add("hidden");
+        if (floor >= CONFIG.maxFloors) {
+          state = "victory";
+          showResult(true);
+        } else {
+          setupFloor(floor + 1);
+          state = "playing";
+        }
+      };
+      wrap.appendChild(btn);
+    });
+    modal.classList.remove("hidden");
+  }
+
+  function showResult(win) {
+    document.getElementById("res-title").textContent = win ? "50層踏破！セカイは救われた" : "敗北…迷いのセカイに飲まれた";
+    document.getElementById("res-body").textContent =
+      `ペア: ${members[0].def.name} + ${members[1].def.name} / 到達: ${floor}層 / 想いのカケラ: ${fragments} / 取得強化: ${upgradesTaken.length}個`;
+    document.getElementById("result-modal").classList.remove("hidden");
+  }
+
+  function hideAllModals() {
+    ["upgrade-modal", "list-modal", "pause-modal", "result-modal"].forEach(id => document.getElementById(id).classList.add("hidden"));
+  }
+
+  function update(dt) {
+    if (state !== "playing") return;
+
+    let kx = 0, ky = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) ky -= 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) ky += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) kx -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) kx += 1;
+    const ix = Math.abs(moveVec.x) > 0.05 ? moveVec.x : kx;
+    const iy = Math.abs(moveVec.y) > 0.05 ? moveVec.y : ky;
+    const mag = Math.hypot(ix, iy);
+    const nx = mag > 1 ? ix / mag : ix;
+    const ny = mag > 1 ? iy / mag : iy;
+
+    const [p1, p2] = members;
+    let rescueText = "";
+
+    members.forEach((m, idx) => {
+      m.purifyCd = Math.max(0, m.purifyCd - dt);
+      m.singTimer = Math.max(0, m.singTimer - dt);
+      m.invuln = Math.max(0, m.invuln - dt);
+      m.downInvuln = Math.max(0, m.downInvuln - dt);
+      if (m.yukiActive) { m.yukiTimer -= dt; if (m.yukiTimer <= 0) m.yukiActive = false; }
+      m.yukiCd = Math.max(0, m.yukiCd - dt);
+
+      const s = effectiveStats(m);
+      const spd = 85 + s.move * 22;
+
+      if (m.down) {
+        m.downHitTimer -= dt;
+        if (m.downHitTimer <= 0) {
+          m.downHp = Math.max(0, m.downHp - 1);
+          m.downHitTimer = CONFIG.downHitIntervalSec;
+        }
+        return;
+      }
+
+      if (m.isPlayer) {
+        if (m.singTimer <= 0) {
+          m.x += nx * spd * dt;
+          m.y += ny * spd * dt;
+        }
+      } else if (m.singTimer <= 0) {
+        // AI仲間：蘇生 → 追従 → 浄化
+        if (p1.down && p1.downHp > 0) {
+          const d = Math.hypot(p1.x - m.x, p1.y - m.y);
+          if (d > 46) {
+            const a = Math.atan2(p1.y - m.y, p1.x - m.x);
+            m.x += Math.cos(a) * spd * dt; m.y += Math.sin(a) * spd * dt;
+          } else {
+            p1.rescueProgress += dt;
+            rescueText = `AIが${p1.def.name}を救助中 (${Math.min(100, Math.floor(p1.rescueProgress / CONFIG.rescueDurationSec * 100))}%)`;
+            if (p1.rescueProgress >= CONFIG.rescueDurationSec) {
+              p1.down = false; p1.downHp = CONFIG.downHpMax;
+              p1.hp = p1.maxHp * CONFIG.reviveHpRatio;
+              p1.invuln = CONFIG.postRescueInvulnSec; p1.rescueProgress = 0;
+            }
+          }
+        } else {
+          const tx = p1.x + 64, ty = p1.y + 22;
+          const d = Math.hypot(tx - m.x, ty - m.y);
+          if (d > 24) {
+            const a = Math.atan2(ty - m.y, tx - m.x);
+            m.x += Math.cos(a) * spd * dt; m.y += Math.sin(a) * spd * dt;
+          }
+          if (enemies.some(e => !e.dying && Math.hypot(e.x - m.x, e.y - m.y) < 185) && m.purifyCd <= 0) {
+            triggerPurify(1);
+          }
+        }
+      }
+
+      const rDist = Math.hypot(m.x, m.y);
+      if (rDist > CONFIG.worldRadius) {
+        m.x = (m.x / rDist) * CONFIG.worldRadius;
+        m.y = (m.y / rDist) * CONFIG.worldRadius;
+      }
+    });
+
+    // P1によるAI救助
+    if (p2.down && p2.downHp > 0 && !p1.down && Math.hypot(p2.x - p1.x, p2.y - p1.y) < 55) {
+      p2.rescueProgress += dt;
+      rescueText = `${p2.def.name}を救助中 (${Math.min(100, Math.floor(p2.rescueProgress / CONFIG.rescueDurationSec * 100))}%)`;
+      if (p2.rescueProgress >= CONFIG.rescueDurationSec) {
+        p2.down = false; p2.downHp = CONFIG.downHpMax;
+        p2.hp = p2.maxHp * CONFIG.reviveHpRatio;
+        p2.invuln = CONFIG.postRescueInvulnSec; p2.rescueProgress = 0;
+      }
+    }
+
+    const hintEl = document.getElementById("rescue-hint");
+    hintEl.textContent = rescueText;
+    hintEl.classList.toggle("hidden", !rescueText);
+
+    // 不安の連鎖（13秒ごと・最大12体）
+    const activeChains = enemies.filter(e => !e.dying && e.def.key === "chain");
+    if (activeChains.length > 0 && activeChains.length < 12) {
+      chainTimer += dt;
+      if (chainTimer >= 13.0) {
+        chainTimer = 0;
+        const src = activeChains[0];
+        enemies.push(makeEnemy(ENEMY_DEFS.chain, src.x + 28, src.y - 22, getFloorMeta(floor).mult));
+      }
+    }
+
+    // 敵AI・予告
+    for (const e of enemies) {
+      if (e.dying) { e.dieTimer -= dt; e.alpha = Math.max(0, e.dieTimer / 0.45); continue; }
+      const target = members.find(m => !m.down) || p1;
+      const dx = target.x - e.x, dy = target.y - e.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const spd = 42 + e.def.move * 11;
+      if (dist <= e.def.aggro * CONFIG.tilePx) {
+        e.x += (dx / dist) * spd * dt;
+        e.y += (dy / dist) * spd * dt;
+      }
+      e.atkTimer -= dt;
+      if (e.atkTimer <= 0) {
+        e.atkTimer = e.def.interval;
+        if (e.def.kind === "ranged" || e.def.kind === "boss") {
+          const drift = (Math.random() - 0.5) * CONFIG.tilePx;
+          const rad = (e.def.aoe || 1.2) * CONFIG.tilePx;
+          const dur = e.def.kind === "boss" ? CONFIG.telegraphSec.boss
+            : (e.def.key === "suffering" ? CONFIG.telegraphSec.suffering : CONFIG.telegraphSec.rejection);
+          telegraphs.push({ x: target.x + drift, y: target.y - drift * 0.5, r: rad, t: dur, max: dur, dmg: e.atk });
+        } else if (dist < e.def.r + 24) {
+          damageMember(target, e.atk, true);
+        }
+      }
+    }
+
+    for (let i = telegraphs.length - 1; i >= 0; i--) {
+      const g = telegraphs[i];
+      g.t -= dt;
+      if (g.t <= 0) {
+        members.forEach(m => {
+          if (!m.down && Math.hypot(m.x - g.x, m.y - g.y) <= g.r) damageMember(m, g.dmg, true);
+        });
+        telegraphs.splice(i, 1);
+      }
+    }
+
+    particles = particles.filter(pt => {
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+      return pt.life > 0;
+    });
+
+    if (members.every(m => m.down && m.downHp <= 0)) {
+      state = "defeat";
+      showResult(false);
+      return;
+    }
+
+    const aliveEnemies = enemies.filter(e => !e.dying || e.dieTimer > 0);
+    if (aliveEnemies.length === 0) {
+      const meta = getFloorMeta(floor);
+      fragments += meta.frag;
+      openUpgradeModal(meta.tier);
+    }
+
+    syncHud(p1, p2);
+  }
+
+  function syncHud(p1, p2) {
+    document.getElementById("hud-frag").textContent = `カケラ: ${fragments}`;
+    const setLine = (m, barId, lblId, stId, tag) => {
+      document.getElementById(lblId).textContent = `${tag}:${m.def.name}`;
+      document.getElementById(barId).style.width = `${Math.max(0, Math.min(100, (m.hp / Math.max(1, m.maxHp)) * 100))}%`;
+      document.getElementById(stId).textContent = m.down ? `DOWN(${m.downHp})` : `${Math.ceil(m.hp)}/${Math.ceil(m.maxHp)}`;
+    };
+    setLine(p1, "p1-bar", "p1-lbl", "p1-st", "P1");
+    setLine(p2, "p2-bar", "p2-lbl", "p2-st", "AI");
+
+    const boss = enemies.find(e => !e.dying && e.def.kind === "boss");
+    const bossBox = document.getElementById("boss-box");
+    if (boss) {
+      bossBox.classList.remove("hidden");
+      document.getElementById("boss-name").textContent = boss.def.name;
+      document.getElementById("boss-hp-txt").textContent = `${Math.max(0, Math.ceil(boss.hp))}/${Math.ceil(boss.maxHp)}`;
+      document.getElementById("boss-bar").style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+    } else {
+      bossBox.classList.add("hidden");
+    }
+
+    const pBtn = document.getElementById("btn-purify");
+    pBtn.classList.toggle("cd", p1.purifyCd > 0);
+    document.getElementById("purify-ct").textContent = p1.purifyCd > 0 ? `${p1.purifyCd.toFixed(1)}s` : "READY";
+
+    const mafuyu = members.find(m => m.def.id === "mafuyu");
+    const yBtn = document.getElementById("btn-yuki");
+    yBtn.classList.toggle("hidden", !mafuyu);
+    if (mafuyu) {
+      yBtn.classList.toggle("cd", mafuyu.yukiCd > 0 || mafuyu.yukiActive);
+      yBtn.textContent = mafuyu.yukiActive ? `雪中 ${mafuyu.yukiTimer.toFixed(0)}s` : (mafuyu.yukiCd > 0 ? `CT ${mafuyu.yukiCd.toFixed(0)}s` : "雪変身");
+    }
+  }
+
+  function draw() {
+    ctx.fillStyle = "#05060a";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (state === "idle" || members.length < 2) return;
+
+    const cam = members[0];
+    ctx.save();
+    ctx.translate(canvas.width / 2 - cam.x, canvas.height / 2 - cam.y);
+
+    // 浮かぶ窓（背景）
+    windowsBg.forEach(w => {
+      ctx.fillStyle = `rgba(125, 211, 252, ${w.alpha})`;
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = `rgba(226, 232, 240, ${w.alpha * 1.6})`;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    });
+
+    // 砂地フィールド
+    ctx.fillStyle = "#3b2e21";
+    ctx.beginPath(); ctx.arc(0, 0, CONFIG.worldRadius, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#6b5540"; ctx.lineWidth = 3; ctx.stroke();
+
+    // 攻撃予告（赤い円）
+    telegraphs.forEach(g => {
+      const prog = 1 - g.t / g.max;
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.92)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "rgba(239, 68, 68, 0.26)";
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.r * prog, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // 敵
+    enemies.forEach(e => {
+      if (e.dying && e.dieTimer <= 0) return;
+      ctx.save(); ctx.globalAlpha = e.alpha;
+      ctx.fillStyle = e.def.color;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.def.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(168, 85, 247, 0.5)"; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(`${e.def.name} ${Math.max(0, Math.ceil(e.hp))}`, e.x, e.y - e.def.r - 6);
+      ctx.restore();
+    });
+
+    // 味方
+    members.forEach((m, i) => {
+      const s = effectiveStats(m);
+      if (m.singTimer > 0) {
+        const rad = (2.1 + s.range * 0.45) * CONFIG.tilePx;
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.78)"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(m.x, m.y, rad, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = m.down ? "#64748b" : (m.yukiActive ? "#bae6fd" : m.def.color);
+      ctx.beginPath(); ctx.arc(m.x, m.y, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = m.isPlayer ? 2.5 : 1.2; ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(i === 0 ? "P1" : "AI", m.x, m.y - 24);
+    });
+
+    // 光の粒
+    particles.forEach(pt => {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.max);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function loop(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ===== イベント配線 =====
+  document.getElementById("btn-go-select").onclick = () => { renderGrid(); showScreen("select"); };
+  document.getElementById("btn-back-title").onclick = () => showScreen("title");
+  document.getElementById("btn-start-run").onclick = () => { showScreen("game"); startRun([selected[0], selected[1]]); };
+  document.getElementById("btn-purify").onclick = () => triggerPurify(0);
+  document.getElementById("btn-yuki").onclick = () => {
+    const m = members.find(x => x.def.id === "mafuyu");
+    if (m && !m.down && m.yukiCd <= 0 && !m.yukiActive) {
+      m.yukiActive = true; m.yukiTimer = CONFIG.mafuyuYuki.durationSec; m.yukiCd = CONFIG.mafuyuYuki.cooldownSec;
+    }
+  };
+  document.getElementById("btn-pause").onclick = () => { if (state === "playing") { state = "paused"; document.getElementById("pause-modal").classList.remove("hidden"); } };
+  document.getElementById("btn-resume").onclick = () => { document.getElementById("pause-modal").classList.add("hidden"); state = "playing"; };
+  document.getElementById("btn-pause-select").onclick = () => { hideAllModals(); state = "idle"; renderGrid(); showScreen("select"); };
+  document.getElementById("hp-panel").onclick = () => {
+    const body = document.getElementById("list-body");
+    const stLines = members.map(m => {
+      const s = effectiveStats(m);
+      return `<div class="list-item"><strong>${m.isPlayer ? "P1" : "AI"}:${m.def.name}</strong> — HP:${Math.ceil(m.hp)}/${Math.ceil(m.maxHp)} 移:${s.move.toFixed(1)} 範:${s.range.toFixed(1)} 浄:${s.purify.toFixed(1)} 速:${s.speed.toFixed(1)}</div>`;
+    }).join("");
+    const upLines = upgradesTaken.length
+      ? upgradesTaken.map((u, i) => `<div class="list-item">${i + 1}. [${u.rarity}] ${u.label}（${u.desc}）</div>`).join("")
+      : `<div class="list-item">まだ強化を取得していません。</div>`;
+    body.innerHTML = stLines + upLines;
+    document.getElementById("list-modal").classList.remove("hidden");
+  };
+  document.getElementById("btn-close-list").onclick = () => document.getElementById("list-modal").classList.add("hidden");
+  document.getElementById("btn-retry").onclick = () => startRun([selected[0], selected[1]]);
+  document.getElementById("btn-res-select").onclick = () => { hideAllModals(); state = "idle"; renderGrid(); showScreen("select"); };
+
+  window.addEventListener("keydown", e => {
+    keys.add(e.code);
+    if (e.code === "Space") { e.preventDefault(); triggerPurify(0); }
+    if (e.code === "Escape") {
+      if (state === "playing") { state = "paused"; document.getElementById("pause-modal").classList.remove("hidden"); }
+      else if (state === "paused") { document.getElementById("pause-modal").classList.add("hidden"); state = "playing"; }
+    }
+  });
+  window.addEventListener("keyup", e => keys.delete(e.code));
+
+  const joyZone = document.getElementById("joy-zone");
+  const joyKnob = document.getElementById("joy-knob");
+  let joyTouchId = null;
+  const maxR = 38;
+  const setJoy = (cx, cy) => {
+    const r = joyZone.getBoundingClientRect();
+    let dx = cx - (r.left + r.width / 2);
+    let dy = cy - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy);
+    if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    moveVec = { x: dx / maxR, y: dy / maxR };
+  };
+  joyZone.addEventListener("touchstart", e => { e.preventDefault(); const t = e.changedTouches[0]; joyTouchId = t.identifier; setJoy(t.clientX, t.clientY); }, { passive: false });
+  joyZone.addEventListener("touchmove", e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === joyTouchId) setJoy(t.clientX, t.clientY); }, { passive: false });
+  const clearJoy = e => { for (const t of e.changedTouches) if (t.identifier === joyTouchId) { joyTouchId = null; joyKnob.style.transform = ""; moveVec = { x: 0, y: 0 }; } };
+  joyZone.addEventListener("touchend", clearJoy);
+  joyZone.addEventListener("touchcancel", clearJoy);
+})();
+</script>
+</body>
+</html>
